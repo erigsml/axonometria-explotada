@@ -22,6 +22,7 @@ jobs:
         run: |
           clang --version; blood --version; bob version
           ./compilar.ps1
+          $env:PATH = "$PWD;$env:PATH"  # las pruebas corren en otra carpeta y también necesitan SDL2.dll
           blood test
       - name: OpenGL por software y ffmpeg (la máquina no tiene tarjeta gráfica)
         shell: pwsh
