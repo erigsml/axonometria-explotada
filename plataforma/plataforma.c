@@ -11,11 +11,64 @@
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
 #endif
 
 typedef struct { uint32_t pulsadas, arrastra, salir; float dx, dy, rueda, dt; int32_t w, h; } Entrada;
 
 #ifdef _WIN32
+/* SDL2.dll se busca al abrir la ventana: así las pruebas corren sin ella y, si falta, se dice claro. */
+#define DE_SDL(X) \
+    X(SDL_CreateWindow) \
+    X(SDL_DestroyWindow) \
+    X(SDL_GL_CreateContext) \
+    X(SDL_GL_DeleteContext) \
+    X(SDL_GL_GetDrawableSize) \
+    X(SDL_GL_GetProcAddress) \
+    X(SDL_GL_SetAttribute) \
+    X(SDL_GL_SetSwapInterval) \
+    X(SDL_GL_SwapWindow) \
+    X(SDL_GetError) \
+    X(SDL_GetPerformanceCounter) \
+    X(SDL_GetPerformanceFrequency) \
+    X(SDL_GetWindowFlags) \
+    X(SDL_Init) \
+    X(SDL_PollEvent) \
+    X(SDL_Quit) \
+    X(SDL_SetHint) \
+    X(SDL_SetMainReady) \
+    X(SDL_SetWindowFullscreen)
+#define X(n) static __typeof__(&n) p_##n;
+DE_SDL(X)
+#undef X
+static int carga_sdl(void) {
+    HMODULE d = LoadLibraryA("SDL2.dll");
+    if (!d) { fprintf(stderr, "Falta SDL2.dll: tiene que estar en la misma carpeta que axo.exe.\n"); return -1; }
+#define X(n) if (!(p_##n = (__typeof__(p_##n))(void *)GetProcAddress(d, #n))) { fprintf(stderr, "SDL2.dll es muy vieja: no tiene %s\n", #n); return -1; }
+    DE_SDL(X)
+#undef X
+    return 0;
+}
+#define SDL_CreateWindow p_SDL_CreateWindow
+#define SDL_DestroyWindow p_SDL_DestroyWindow
+#define SDL_GL_CreateContext p_SDL_GL_CreateContext
+#define SDL_GL_DeleteContext p_SDL_GL_DeleteContext
+#define SDL_GL_GetDrawableSize p_SDL_GL_GetDrawableSize
+#define SDL_GL_GetProcAddress p_SDL_GL_GetProcAddress
+#define SDL_GL_SetAttribute p_SDL_GL_SetAttribute
+#define SDL_GL_SetSwapInterval p_SDL_GL_SetSwapInterval
+#define SDL_GL_SwapWindow p_SDL_GL_SwapWindow
+#define SDL_GetError p_SDL_GetError
+#define SDL_GetPerformanceCounter p_SDL_GetPerformanceCounter
+#define SDL_GetPerformanceFrequency p_SDL_GetPerformanceFrequency
+#define SDL_GetWindowFlags p_SDL_GetWindowFlags
+#define SDL_Init p_SDL_Init
+#define SDL_PollEvent p_SDL_PollEvent
+#define SDL_Quit p_SDL_Quit
+#define SDL_SetHint p_SDL_SetHint
+#define SDL_SetMainReady p_SDL_SetMainReady
+#define SDL_SetWindowFullscreen p_SDL_SetWindowFullscreen
+
 /* Windows solo enlaza OpenGL 1.1: lo demás se pide al controlador al arrancar. */
 #define FUNCIONES(X) \
     X(PFNGLATTACHSHADERPROC, glAttachShader) \
@@ -98,6 +151,7 @@ static int carga_gl(void) {
 #define glVertexAttribDivisor p_glVertexAttribDivisor
 #define glVertexAttribPointer p_glVertexAttribPointer
 #else
+static int carga_sdl(void) { return 0; }
 static int carga_gl(void) { return 0; }
 #endif
 
@@ -154,6 +208,7 @@ static void lienzo(void) {
 }
 int32_t axo_abrir(int32_t w, int32_t h, int32_t oculto) {
     prueba = oculto;
+    if (carga_sdl()) return -5;
     SDL_SetMainReady();
 #ifdef _WIN32
     if (prueba) _setmode(_fileno(stdout), _O_BINARY); /* sin esto, Windows mete bytes de más en el video */
