@@ -5,6 +5,6 @@ Package {
     ffi: Ffi {
         symbols: ["axo_*"]
         linux: Link { c_sources: ["plataforma/plataforma.c"], c_flags: ["-std=gnu11", "-O2"], libs: ["SDL2", "GL", "m"] }
-        windows: Link { c_sources: ["plataforma/plataforma.c"], include_dirs: ["terceros/include"], c_flags: ["-std=gnu11", "-O2", "-D_CRT_SECURE_NO_WARNINGS"], lib_dirs: ["terceros/lib"], libs: ["SDL2", "opengl32"] }
+        windows: Link { c_sources: ["plataforma/plataforma.c"], include_dirs: ["terceros/include"], c_flags: ["-std=gnu11", "-O2", "-D_CRT_SECURE_NO_WARNINGS"], lib_dirs: ["terceros/lib"], libs: ["SDL2", "opengl32", "delayimp"], ld_flags: ["/DELAYLOAD:SDL2.dll"] }
     }
 }

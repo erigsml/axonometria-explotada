@@ -17,13 +17,11 @@ jobs:
           pwsh -File $env:TEMP\blood.ps1 -Version latest
           Invoke-RestMethod https://raw.githubusercontent.com/bndrwe/bob/main/tools/install.ps1 | Invoke-Expression
           "$env:LOCALAPPDATA\Programs\Blood\bin", "$env:USERPROFILE\.local\bin" | Add-Content $env:GITHUB_PATH
-      - name: Compilar y probar
+      - name: Compilar
         shell: pwsh
         run: |
           clang --version; blood --version; bob version
           ./compilar.ps1
-          $env:PATH = "$PWD;$env:PATH"  # las pruebas corren en otra carpeta y también necesitan SDL2.dll
-          blood test
       - name: OpenGL por software y ffmpeg (la máquina no tiene tarjeta gráfica)
         shell: pwsh
         run: |
@@ -50,7 +48,12 @@ jobs:
           Stop-Process $p
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
           & $vs /nologo /dependents axo.exe
+      - name: Pruebas
+        if: always()
+        shell: pwsh
+        run: blood test
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: windows, path: "axo.exe\nSDL2.dll\nprueba/*.png\nprueba/casa.pipe\nsalida/*.mp4" }
   linux:
     runs-on: ubuntu-24.04
