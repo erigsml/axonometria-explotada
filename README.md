@@ -1,13 +1,41 @@
+<div align="center">
+
 # Axonometría explotada
 
-Una base para que tus proyectos de arquitectura se desarmen, floten y se vuelvan a armar, siempre en isométrica exacta. Tú das las medidas y Claude arma el modelo.
+### Tu proyecto se desarma, flota y se vuelve a armar.
 
-| Dibujo en vivo | Render realista |
-|:---:|:---:|
-| <img src="docs/dibujo.gif" width="400" alt="Una casa se desarma a tinta, con guías rojas y capas rotuladas"> | <img src="docs/realista.gif" width="400" alt="La misma casa se desarma con materiales y sombras reales"> |
-| [Video completo](docs/axo-dibujo.mp4) | [Video completo](docs/axo-realista.mp4) |
+<img src="docs/realista.gif" width="640" alt="Una casa de dos plantas se desarma por capas, flota y se vuelve a armar">
 
-La casa es solo un ejemplo. El encuadre, las sombras, las guías y los rótulos se acomodan solos a cualquier proyecto.
+Tú pones los planos. Claude arma el modelo.<br>
+Sin SketchUp, sin Lumion, sin mover una pieza a mano.
+
+[Video realista](docs/axo-realista.mp4) · [Video a tinta](docs/axo-dibujo.mp4) · [Empezar](#empieza-aquí-con-claude)
+
+</div>
+
+## De casa a despiece
+
+| Armada | En el aire | Explotada |
+|:---:|:---:|:---:|
+| <img src="docs/foto-0.jpg" alt="La casa armada, con piscina y terraza"> | <img src="docs/foto-45.jpg" alt="La cubierta y la planta alta ya se separaron"> | <img src="docs/foto-100.jpg" alt="Todas las capas separadas, con el mobiliario a la vista"> |
+
+Cama por cama, cercha por cercha: son 176 piezas, y cada una sabe a dónde vuela y cuándo.
+
+## La misma casa, a tinta
+
+<div align="center">
+<img src="docs/lamina.png" width="760" alt="Lámina en blanco y negro con guías rojas punteadas y diez capas rotuladas, del terreno a la cubierta">
+
+<img src="docs/dibujo.gif" width="460" alt="La casa pierde el color al desarmarse y lo recupera al armarse">
+</div>
+
+Isométrica exacta, línea gruesa en la silueta y fina en las aristas, guías rojas y capas rotuladas. Pierde el color al desarmarse y lo recupera al armarse. También se abre en una ventana: la giras con el ratón y la desarmas con la rueda.
+
+## Y funciona con cualquier proyecto
+
+<img src="docs/plantilla.jpg" alt="Un pabellón sencillo armado y explotado, a tinta y realista">
+
+Este pabellón es la plantilla para empezar el tuyo. El encuadre, las sombras y los rótulos se acomodan solos.
 
 ## Empieza aquí, con Claude
 
