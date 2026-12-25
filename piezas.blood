@@ -1,0 +1,195 @@
+/// La caja de herramientas: materiales y piezas con las que se arma cualquier proyecto. No depende de ninguna casa.
+namespace axo
+
+const CAJA: u32 = 0
+const CILINDRO: u32 = 1
+const ESFERA: u32 = 2
+/// Prisma triangular: el hastial bajo una cubierta a dos aguas. Espesor en x, ancho en y, alto en z.
+const HASTIAL: u32 = 3
+
+@derive(Copy)
+struct Hueco { u0: f32, v0: f32, u1: f32, v1: f32 }
+
+/// Huecos en metros desde el centro de la pieza, que atraviesan el eje `eje`.
+@derive(Copy)
+struct Pieza { forma: u32, c: V3, m: V3, giro: f32, eje: u64, h0: u64, h1: u64, mat: u64, va: V3, ini: f32 }
+
+/// Línea roja punteada desde `a` (con la pieza subida) hasta donde llegó la pieza.
+@derive(Copy)
+struct Guia { a: V3, va: V3, ini: f32 }
+
+struct Rotulo { a: V3, va: V3, ini: f32, texto: str }
+
+struct Material { r: f32, g: f32, b: f32, a: f32, bob: str }
+
+const CONCRETO: u64 = 0
+const MURO: u64 = 1
+const MADERA: u64 = 2
+const VIDRIO: u64 = 3
+const METAL: u64 = 4
+const CESPED: u64 = 5
+const AGUA: u64 = 6
+const TEJA: u64 = 7
+const TELA: u64 = 8
+const HOJA: u64 = 9
+const LINO: u64 = 10
+/// El color sirve para el dibujo en vivo; el texto es el mismo material en Bob.
+const MATERIALES: [Material; 11] = [
+    Material { r: 0.78, g: 0.77, b: 0.74, a: 1.0, bob: "mat(\"concrete\", color=(0.74,0.73,0.70))" },
+    Material { r: 0.96, g: 0.94, b: 0.90, a: 1.0, bob: "mat(\"stucco\", color=(0.93,0.91,0.87), roughness=0.9)" },
+    Material { r: 0.76, g: 0.56, b: 0.38, a: 1.0, bob: "mat(\"wood\", color=(0.70,0.49,0.32), roughness=0.55)" },
+    Material { r: 0.55, g: 0.74, b: 0.80, a: 0.30, bob: "mat(\"glass\", color=(0.86,0.94,0.95))" },
+    Material { r: 0.24, g: 0.25, b: 0.27, a: 1.0, bob: "mat(\"frame\", color=(0.12,0.12,0.13), metallic=0.6, roughness=0.45)" },
+    Material { r: 0.66, g: 0.74, b: 0.50, a: 1.0, bob: "mat(\"lawn\", color=(0.42,0.52,0.27), roughness=1)" },
+    Material { r: 0.48, g: 0.74, b: 0.78, a: 1.0, bob: "mat(\"pool\", color=(0.22,0.58,0.64), roughness=0.06, clearcoat=1)" },
+    Material { r: 0.42, g: 0.43, b: 0.46, a: 1.0, bob: "mat(\"slate\", color=(0.24,0.25,0.28), roughness=0.7)" },
+    Material { r: 0.80, g: 0.45, b: 0.32, a: 1.0, bob: "mat(\"fabric\", color=(0.72,0.34,0.22))" },
+    Material { r: 0.52, g: 0.64, b: 0.40, a: 1.0, bob: "mat(\"foliage\", color=(0.30,0.42,0.20), roughness=0.9)" },
+    Material { r: 0.90, g: 0.87, b: 0.80, a: 1.0, bob: "mat(\"fabric\", color=(0.86,0.82,0.74))" },
+]
+
+struct Casa { piezas: Vec<Pieza>, huecos: Vec<Hueco>, guias: Vec<Guia>, rotulos: Vec<Rotulo>, va: V3, ini: f32, espesor: f32, eje_y: f32, cumbrera: f32, pendiente: f32 }
+
+/// Un proyecto vacío: muros de 20 cm.
+fn vacia() -> Casa { Casa { piezas: [], huecos: [], guias: [], rotulos: [], va: V3.default(), ini: 0.0, espesor: 0.2, eje_y: 0.0, cumbrera: 3.0, pendiente: 0.0 } }
+
+/// Desde aquí, las piezas nuevas flotan hacia `va` y salen en `ini`.
+fn Casa.grupo(mut c: Casa, va: V3, ini: f32) {
+    c.va = va
+    c.ini = ini
+}
+fn Casa.pon(mut c: Casa, forma: u32, p: V3, m: V3, mat: u64) {
+    let n = c.huecos.len()
+    c.piezas.push(Pieza { forma, c: p, m, giro: 0.0, eje: 2, h0: n, h1: n, mat, va: c.va, ini: c.ini })
+}
+/// Caja entre dos esquinas.
+fn Casa.caja(mut c: Casa, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, mat: u64) {
+    c.pon(CAJA, v3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), v3(x1 - x0, y1 - y0, z1 - z0), mat)
+}
+fn Casa.rotulo(mut c: Casa, texto: str, a: V3) { c.rotulos.push(Rotulo { a, va: c.va, ini: c.ini, texto: texto.clone() }) }
+
+/// Muro de `espesor` metros. `eje` 0: mira a x y corre por y; 1: mira a y y corre por x. Cada vano es (desde, abajo, hasta, arriba).
+/// La carpintería sale en la misma dirección y se separa `suelta` metros más.
+fn Casa.muro(mut c: Casa, eje: u64, en: f32, a: f32, b: f32, z: f32, alto: f32, vanos: Vec<Hueco>, suelta: f32) {
+    let medio = (a + b) * 0.5
+    let mz = z + alto * 0.5
+    let p = if eje == 0 { v3(en, medio, mz) } else { v3(medio, en, mz) }
+    let m = if eje == 0 { v3(c.espesor, b - a, alto) } else { v3(b - a, c.espesor, alto) }
+    let h0 = c.huecos.len()
+    for v in vanos {
+        // En el eje 1 el siguiente es z y luego x: van cruzados.
+        let s0 = v.u0 - medio
+        let s1 = v.u1 - medio
+        let t0 = v.v0 - alto * 0.5
+        let t1 = v.v1 - alto * 0.5
+        c.huecos.push(if eje == 0 { Hueco { u0: s0, v0: t0, u1: s1, v1: t1 } } else { Hueco { u0: t0, v0: s0, u1: t1, v1: s1 } })
+    }
+    c.piezas.push(Pieza { forma: CAJA, c: p, m, giro: 0.0, eje, h0, h1: c.huecos.len(), mat: MURO, va: c.va, ini: c.ini })
+    let lado: f32 = if en < 0.0 { -1.0 } else { 1.0 }
+    let fuera = if eje == 0 { v3(lado, 0.0, 0.0) } else { v3(0.0, lado, 0.0) }
+    let va = c.va
+    if suelta > 0.0 {
+        let pie = v3(0.0, 0.0, -alto * 0.5)
+        let largo = if eje == 0 { v3(0.0, (b - a) * 0.5, 0.0) } else { v3((b - a) * 0.5, 0.0, 0.0) }
+        c.guias.push(Guia { a: p.mas(pie).mas(largo), va, ini: c.ini })
+        c.guias.push(Guia { a: p.mas(pie).mask(largo, -1.0), va, ini: c.ini })
+    }
+    c.va = va.mask(fuera, suelta)
+    for v in vanos {
+        let largo = v.u1 - v.u0
+        let vm = (v.u0 + v.u1) * 0.5
+        let vz = z + (v.v0 + v.v1) * 0.5
+        let q = if eje == 0 { v3(en, vm, vz) } else { v3(vm, en, vz) }
+        let av = v.v1 - v.v0
+        // Los vanos bajos y angostos son puertas de madera.
+        if v.v0 < 0.1 && largo < 1.3 {
+            c.pon(CAJA, q, if eje == 0 { v3(0.06, largo, av) } else { v3(largo, 0.06, av) }, MADERA)
+            continue
+        }
+        let n = c.huecos.len()
+        let k: f32 = 0.06
+        let hojas: u64 = if largo > 3.0 { 3 } else if largo > 1.2 { 2 } else { 1 }
+        let paso = (largo - k) / hojas.to_f32()
+        for i in 0..hojas {
+            let s0 = -largo * 0.5 + k + paso * i.to_f32()
+            let s1 = s0 + paso - k
+            let t = av * 0.5 - k
+            c.huecos.push(if eje == 0 { Hueco { u0: s0, v0: -t, u1: s1, v1: t } } else { Hueco { u0: -t, v0: s0, u1: t, v1: s1 } })
+        }
+        c.piezas.push(Pieza { forma: CAJA, c: q, m: if eje == 0 { v3(0.1, largo, av) } else { v3(largo, 0.1, av) }, giro: 0.0, eje, h0: n, h1: c.huecos.len(), mat: METAL, va: c.va, ini: c.ini })
+        c.pon(CAJA, q, if eje == 0 { v3(0.02, largo - 0.06, av - 0.06) } else { v3(largo - 0.06, 0.02, av - 0.06) }, VIDRIO)
+    }
+    c.va = va
+}
+fn vano(a: f32, b: f32, z0: f32, z1: f32) -> Hueco { Hueco { u0: a, v0: z0, u1: b, v1: z1 } }
+
+fn Casa.arbol(mut c: Casa, x: f32, y: f32, r: f32) {
+    c.pon(CILINDRO, v3(x, y, 0.8), v3(0.09, 0.09, 1.6), MADERA)
+    c.pon(ESFERA, v3(x, y, 1.5 + r * 0.8), v3(r, r, r), HOJA)
+}
+fn Casa.silla(mut c: Casa, x: f32, y: f32, z: f32, lado: f32) {
+    c.caja(x - 0.2, y - 0.2, z, x + 0.2, y + 0.2, z + 0.42, LINO)
+    c.caja(x - 0.2, y + lado * 0.2 - 0.03, z + 0.42, x + 0.2, y + lado * 0.2 + 0.03, z + 0.85, MADERA)
+}
+fn Casa.cama(mut c: Casa, x: f32, y: f32, z: f32) {
+    c.caja(x - 0.85, y - 1.0, z, x + 0.85, y + 1.0, z + 0.28, MADERA)
+    c.caja(x - 0.8, y - 0.98, z + 0.28, x + 0.8, y + 0.95, z + 0.5, LINO)
+    c.caja(x - 0.82, y - 1.0, z + 0.5, x + 0.82, y + 0.15, z + 0.56, TELA)
+    c.caja(x - 0.7, y + 0.45, z + 0.5, x - 0.08, y + 0.85, z + 0.62, MURO)
+    c.caja(x + 0.08, y + 0.45, z + 0.5, x + 0.7, y + 0.85, z + 0.62, MURO)
+    c.caja(x - 0.95, y + 1.0, z, x + 0.95, y + 1.08, z + 1.05, MADERA)
+}
+
+/// Una cubierta a dos aguas: la cumbrera corre por x a la altura `z`, sobre `y`, y cae `sube` metros por cada `corre`.
+fn Casa.dos_aguas(mut c: Casa, y: f32, z: f32, sube: f32, corre: f32) {
+    c.eje_y = y
+    c.cumbrera = z
+    c.pendiente = std.f32.atan2(sube, corre)
+}
+/// Un tablero inclinado cuyo borde alto queda en la cumbrera. `sube` lo despega del plano de la cubierta.
+fn Casa.faldon(mut c: Casa, x: f32, ancho: f32, largo: f32, grueso: f32, sube: f32, lado: f32, mat: u64) {
+    let co = std.f32.cos(c.pendiente)
+    let se = std.f32.sin(c.pendiente)
+    let n = sube + grueso * 0.5
+    let n0 = c.huecos.len()
+    c.piezas.push(Pieza { forma: CAJA, c: v3(x, c.eje_y + lado * (co * largo * 0.5 + se * n), c.cumbrera - se * largo * 0.5 + co * n), m: v3(ancho, largo, grueso), giro: -lado * c.pendiente, eje: 2, h0: n0, h1: n0, mat, va: c.va, ini: c.ini })
+}
+
+/// Una de las ocho esquinas de la pieza, armada.
+fn Pieza.esquina(p: Pieza, i: u64) -> V3 {
+    let x: f32 = if i & 1 == 0 { -1.0 } else { 1.0 }
+    let y: f32 = if i & 2 == 0 { -1.0 } else { 1.0 }
+    let z: f32 = if i & 4 == 0 { -1.0 } else { 1.0 }
+    let q = if p.forma == ESFERA { v3(x * p.m.x, y * p.m.x, z * p.m.x) } else if p.forma == CILINDRO { v3(x * p.m.x, y * p.m.x, z * p.m.z * 0.5) } else if p.forma == HASTIAL { v3(x * p.m.x * 0.5, y * p.m.y * 0.5, if i & 4 == 0 { 0.0 } else { p.m.z }) } else { v3(x * p.m.x * 0.5, y * p.m.y * 0.5, z * p.m.z * 0.5) }
+    let co = std.f32.cos(p.giro)
+    let se = std.f32.sin(p.giro)
+    p.c.mas(v3(q.x, q.y * co - q.z * se, q.y * se + q.z * co))
+}
+/// Lo que ocupa el proyecto a lo largo de una dirección, armado (`a` 0) o explotado (`a` 1): menor y mayor.
+fn Casa.ocupa(c: Casa, d: V3, a: f32) -> (f32, f32) {
+    let x: f32 = 1000000.0
+    let y: f32 = -1000000.0
+    for p in c.piezas {
+        for i in 0u64..8 {
+            let q = p.esquina(i).mask(p.va, a).punto(d)
+            if q < x { x = q }
+            if q > y { y = q }
+        }
+    }
+    if x > y { (-1.0, 1.0) } else { (x, y) }
+}
+/// Centro de todo lo que se mueve y radio que lo contiene.
+fn Casa.bulto(c: Casa) -> (V3, f32) {
+    let m = V3.default()
+    let t = V3.default()
+    for e in 0u64..3 {
+        let d = v3(if e == 0 { 1.0 } else { 0.0 }, if e == 1 { 1.0 } else { 0.0 }, if e == 2 { 1.0 } else { 0.0 })
+        let (a0, a1) = c.ocupa(d, 0.0)
+        let (b0, b1) = c.ocupa(d, 1.0)
+        let x = if a0 < b0 { a0 } else { b0 }
+        let y = mayor(a1, b1)
+        m = m.mask(d, (x + y) * 0.5)
+        t = t.mask(d, (y - x) * 0.5)
+    }
+    (m, std.f32.sqrt(t.punto(t)))
+}

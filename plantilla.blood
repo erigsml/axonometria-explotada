@@ -1,0 +1,46 @@
+/// Punto de partida: un pabellón de 6 x 4 m con cubierta plana. Cópialo, cámbiale el nombre a la función y pon tus medidas.
+/// Metros. x a lo largo, y al fondo, z hacia arriba. Se ven la fachada -y (izquierda) y la +x (derecha).
+namespace axo
+
+pub fn plantilla() -> Casa {
+    let c = vacia()
+
+    // 1. Lo que no se mueve: el terreno.
+    c.caja(-4.5, -3.5, -0.3, 4.5, 3.5, 0.0, CESPED)
+    c.rotulo("TERRENO", v3(4.5, 3.5, 0.0))
+
+    // 2. grupo(hacia dónde flota, cuándo sale). Lo de abajo sube poco y sale tarde (0.58 es lo último).
+    c.grupo(v3(0.0, 0.0, 0.9), 0.55)
+    c.caja(-3.0, -2.0, 0.0, 3.0, 2.0, 0.2, CONCRETO)
+    c.rotulo("LOSA", v3(3.0, 2.0, 0.1))
+
+    c.grupo(v3(0.0, 0.0, 1.6), 0.45)
+    c.caja(0.6, -0.9, 0.2, 2.2, 0.9, 0.62, TELA)
+    c.caja(-1.6, -0.5, 0.88, -0.2, 0.5, 0.95, MADERA)
+    c.caja(-1.0, -0.1, 0.2, -0.8, 0.1, 0.88, METAL)
+    c.rotulo("MOBILIARIO", v3(2.2, 0.9, 0.62))
+
+    // 3. Muros: cada uno sale hacia su lado. muro(eje, en, desde, hasta, z, alto, vanos, cuánto se suelta la ventana)
+    //    vano(desde, hasta, abajo, arriba): las alturas se cuentan desde el pie del muro.
+    c.grupo(v3(0.0, -2.0, 1.4), 0.32)
+    c.muro(1, -1.9, -3.0, 3.0, 0.2, 2.6, [vano(-2.6, -1.7, 0.05, 2.1), vano(-1.0, 2.5, 0.05, 2.3)], 0.8)
+    c.grupo(v3(2.0, 0.0, 1.4), 0.30)
+    c.muro(0, 2.9, -1.8, 1.8, 0.2, 2.6, [vano(-1.0, 1.0, 0.9, 2.1)], 0.8)
+    c.grupo(v3(-2.0, 0.0, 1.4), 0.30)
+    c.muro(0, -2.9, -1.8, 1.8, 0.2, 2.6, [], 0.8)
+    c.grupo(v3(0.0, 2.0, 1.4), 0.28)
+    c.muro(1, 1.9, -3.0, 3.0, 0.2, 2.6, [], 0.8)
+    c.rotulo("MUROS", v3(3.0, 2.0, 2.0))
+
+    // 4. Lo de arriba sale primero y sube más.
+    for i in 0u64..5 {
+        c.grupo(v3(0.0, 0.0, 4.2), 0.12 + i.to_f32() * 0.01)
+        let x = -2.4 + i.to_f32() * 1.2
+        c.caja(x - 0.05, -2.0, 2.8, x + 0.05, 2.0, 3.0, MADERA)
+    }
+    c.rotulo("VIGAS", v3(2.45, 2.0, 2.9))
+    c.grupo(v3(0.0, 0.0, 6.0), 0.0)
+    c.caja(-3.4, -2.4, 3.0, 3.4, 2.4, 3.15, TEJA)
+    c.rotulo("CUBIERTA", v3(3.4, 2.4, 3.1))
+    c
+}

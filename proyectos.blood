@@ -1,0 +1,32 @@
+/// La lista de proyectos. Para agregar uno: crea su archivo, suma su nombre aquí y ábrelo con `axo nombre`.
+namespace axo
+
+const PROYECTOS: [str; 2] = ["casa", "plantilla"]
+
+/// Sin nombre se abre el primero.
+fn proyecto(nombre: str) -> Option<Casa> {
+    match nombre {
+        "" => .Some(casa()),
+        "casa" => .Some(casa()),
+        "plantilla" => .Some(plantilla()),
+        _ => .None,
+    }
+}
+
+test "cada proyecto está bien armado" {
+    for nombre in PROYECTOS {
+        let c = proyecto(nombre) ?? vacia()
+        assert c.piezas.len() > 0
+        for p in c.piezas {
+            // Ninguna pieza tan tarde que no alcance a llegar.
+            assert p.ini >= 0.0 && p.ini + VIAJE <= 1.0001
+            assert p.m.x > 0.0 && p.m.y > 0.0 && p.m.z > 0.0
+            for i in p.h0..p.h1 {
+                // Cada vano cabe en su muro sin tocar los bordes.
+                let h = c.huecos[i]
+                assert h.u0 > -0.5 * p.m.eje((p.eje + 1) % 3) && h.u1 < 0.5 * p.m.eje((p.eje + 1) % 3) && h.u0 < h.u1
+                assert h.v0 > -0.5 * p.m.eje((p.eje + 2) % 3) && h.v1 < 0.5 * p.m.eje((p.eje + 2) % 3) && h.v0 < h.v1
+            }
+        }
+    }
+}

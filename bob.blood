@@ -5,7 +5,7 @@ namespace axo
 fn guion_bob(c: Casa, quieta: f32, cuadros: u64) -> str {
     // La misma isométrica exacta: el ojo a igual distancia en x, y, z.
     let o = std.bytes.Bytes.with_capacity(120000)
-    o.push_str("# Generado por axo --pipe. No se edita a mano: se cambia casa.blood.\n")
+    o.push_str("# Generado por axo --pipe. No se edita a mano: se cambia el archivo del proyecto.\n")
     if quieta >= 0.0 { o.push_str("e = ${quieta}\n") } else {
         o.push_str("e = frame/${cuadros - 1}\n")
     }
@@ -31,7 +31,18 @@ fn guion_bob(c: Casa, quieta: f32, cuadros: u64) -> str {
     }
     o.push_str("world(top=(0.93,0.95,0.98), horizon=(0.97,0.96,0.94), bottom=(0.9,0.88,0.85), strength=0.75, sun=(-0.28,-0.52,0.81), sun_strength=2.6, sun_color=(1,0.95,0.87), sun_size=2)\n")
     o.push_str("ground(color=(0.72,0.66,0.60), roughness=1)\n")
-    o.push_str("_z = lerp(2.0,9.6,k)\ncamera((40,-40,_z+40), (0,0,_z), fov=lerp(9.2,9.9,k), ortho=true)\n")
+    // Bob ajusta solo el tamaño; aquí se le dice el centro y una distancia que quede fuera de todo.
+    let (_, radio) = c.bulto()
+    let ejes: [str; 3] = ["_x", "_y", "_z"]
+    for i in 0u64..3 {
+        let d = v3(if i == 0 { 1.0 } else { 0.0 }, if i == 1 { 1.0 } else { 0.0 }, if i == 2 { 1.0 } else { 0.0 })
+        let (a0, a1) = c.ocupa(d, 0.0)
+        let (b0, b1) = c.ocupa(d, 1.0)
+        o.push_str(ejes[i])
+        o.push_str(" = lerp(${(a0 + a1) * 0.5},${(b0 + b1) * 0.5},k)\n")
+    }
+    let l = radio * 3.0
+    o.push_str("camera((_x+$l,_y-$l,_z+$l), (_x,_y,_z), ortho=true)\n")
     o.push_str("render(size=(1080,1080), spp=48, frames=${if quieta >= 0.0 { 1 } else { cuadros }}, fps=24, exposure=0)\n")
     try { o.to_str()? } catch { std.Malformed { .. } => "" }
 }

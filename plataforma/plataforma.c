@@ -17,7 +17,7 @@
 typedef struct { uint32_t pulsadas, arrastra, salir; float dx, dy, rueda, dt; int32_t w, h; } Entrada;
 
 #ifdef _WIN32
-/* SDL2.dll se busca al abrir la ventana: así las pruebas corren sin ella y, si falta, se dice claro. */
+/* SDL2.dll se busca al abrir la ventana, y solo junto al programa: así las pruebas corren sin ella y, si falta, se dice claro. */
 #define DE_SDL(X) \
     X(SDL_CreateWindow) \
     X(SDL_DestroyWindow) \
@@ -42,7 +42,7 @@ typedef struct { uint32_t pulsadas, arrastra, salir; float dx, dy, rueda, dt; in
 DE_SDL(X)
 #undef X
 static int carga_sdl(void) {
-    HMODULE d = LoadLibraryA("SDL2.dll");
+    HMODULE d = LoadLibraryExA("SDL2.dll", NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!d) { fprintf(stderr, "Falta SDL2.dll: tiene que estar en la misma carpeta que axo.exe.\n"); return -1; }
 #define X(n) if (!(p_##n = (__typeof__(p_##n))(void *)GetProcAddress(d, #n))) { fprintf(stderr, "SDL2.dll es muy vieja: no tiene %s\n", #n); return -1; }
     DE_SDL(X)

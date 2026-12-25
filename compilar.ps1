@@ -1,4 +1,4 @@
-# Compila axo.exe en Windows. La primera vez descarga SDL2, la biblioteca que abre la ventana.
+﻿# Compila axo.exe en Windows. La primera vez descarga SDL2, la biblioteca que abre la ventana.
 # Necesita Blood, LLVM y Visual Studio Build Tools: los pasos están en README.md.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot

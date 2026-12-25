@@ -226,6 +226,9 @@ fn Lamina.esfera(mut l: Lamina, s: Sitio, r: f32) {
     }
 }
 
+/// Alto de los rótulos, como parte de media lámina.
+const LETRA: f32 = 0.022
+
 /// Dibuja todo para una explosión `e` entre 0 y 1. Con `giro` y `alto` se mira desde otro lado.
 fn Lamina.arma(mut l: Lamina, c: Casa, e: f32, giro: f32, alto: f32, siempre_color: bool, w: f32, h: f32) {
     l.matrices.clear()
@@ -233,24 +236,41 @@ fn Lamina.arma(mut l: Lamina, c: Casa, e: f32, giro: f32, alto: f32, siempre_col
     l.vidrios.clear()
     l.lineas.clear()
     l.textos.clear()
-    // La cámara retrocede a medida que la casa crece.
+    // El encuadre se calcula con las piezas: sirve para una caseta o para un edificio.
     let k = suave(e / 0.5)
-    let medio = mayor(mezcla(9.2, 15.6, k), mezcla(12.4, 15.6, k) * h / w)
-    l.v = vista(giro, alto, v3(0.0, 0.0, mezcla(2.0, 9.6, k)), 4.6 * k, medio, w, h)
-    l.trazo = mayor(h / 1080.0 * 14.0 / medio, 0.55)
+    let largo: u64 = 0
+    for q in c.rotulos { if q.texto.len() > largo { largo = q.texto.len() } }
+    let v = vista(giro, alto, V3.default(), 0.0, 1.0, w, h)
+    let (x0, x1) = c.ocupa(v.r, 0.0)
+    let (y0, y1) = c.ocupa(v.u, 0.0)
+    let (p0, p1) = c.ocupa(v.r, 1.0)
+    let (q0, q1) = c.ocupa(v.u, 1.0)
+    // Explotada, a la derecha se reserva sitio para los rótulos.
+    let aparte: f32 = if largo > 0 { 0.2 + (largo + 3).to_f32() * LETRA * 0.94 } else { 0.0 }
+    let f = 0.55 * h / w
+    let medio0 = mayor((y1 - y0) * 0.6, (x1 - x0) * f * 1.05)
+    let medio1 = mayor((q1 - q0) * 0.56, (p1 - p0) * f / mayor(1.0 - f * aparte, 0.15))
+    let medio = mezcla(medio0, medio1, k)
+    let cx = mezcla((x0 + x1) * 0.5, (p0 + p1 + aparte * medio1) * 0.5, k)
+    let cy = mezcla((y0 + y1) * 0.5, (q0 + q1) * 0.5, k)
+    l.v = vista(giro, alto, v.r.por(cx).mask(v.u, cy), 0.0, medio, w, h)
+    let (nucleo, radio) = c.bulto()
+    let (suelo, _) = c.ocupa(v3(0.0, 0.0, 1.0), 0.0)
+    l.trazo = mayor(h / 1080.0 * mezcla(1.35, 0.95, k), 0.55)
     let sol = v3(-0.28, -0.52, 0.81).unidad()
-    pon_matriz(mut l.matrices, l.v.r, l.v.u, l.v.d, l.v.centro, l.v.corre, medio * w / h, medio, 100.0)
+    pon_matriz(mut l.matrices, l.v.r, l.v.u, l.v.d, l.v.centro, l.v.corre, medio * w / h, medio, radio * 5.0)
     let lr = v3(0.0, 0.0, 1.0).cruz(sol).unidad()
-    pon_matriz(mut l.matrices, lr, sol.cruz(lr), sol, v3(0.0, 0.0, 9.0), 0.0, 17.0, 17.0, 60.0)
+    pon_matriz(mut l.matrices, lr, sol.cruz(lr), sol, nucleo, 0.0, radio * 1.03, radio * 1.03, radio * 3.5)
     for n in [sol, PAPEL] {
         l.matrices.push(n.x)
         l.matrices.push(n.y)
         l.matrices.push(n.z)
     }
     // El papel también recibe sombra, más tenue mientras las piezas flotan.
-    let g: f32 = 90.0
+    let g = radio * 8.0
+    let z = suelo - 0.02
     let sombra = 1.0 - 0.65 * k
-    for q in [v3(-g, -g, -0.42), v3(g, -g, -0.42), v3(g, g, -0.42), v3(-g, -g, -0.42), v3(g, g, -0.42), v3(-g, g, -0.42)] { vertice(mut l.caras, q, V3.default(), PAPEL, sombra) }
+    for q in [v3(-g, -g, z), v3(g, -g, z), v3(g, g, z), v3(-g, -g, z), v3(g, g, z), v3(-g, g, z)] { vertice(mut l.caras, q, V3.default(), PAPEL, sombra) }
 
     for p in c.piezas {
         let a = avance(e, p.ini)
@@ -270,14 +290,14 @@ fn Lamina.arma(mut l: Lamina, c: Casa, e: f32, giro: f32, alto: f32, siempre_col
     let px = h * 0.5 / medio
     let alfa = suave((e - 0.72) / 0.2)
     if alfa > 0.01 {
-        let columna = l.v.pantalla(l.v.centro.mask(l.v.r, 11.6)).x
+        let columna = l.v.pantalla(l.v.r.por(p1 + 0.12 * medio)).x
         let n: u64 = 1
         for q in c.rotulos {
             let p = l.v.pantalla(q.a.mask(q.va, avance(e, q.ini)))
             let x = mayor(columna, p.x + 0.04)
             trazo(mut l.textos, v3(p.x + 0.012, p.y, 0.0), v3(x - 0.012, p.y, 0.0), 1.0 * l.trazo, 0.0, TINTA, 0.55 * alfa)
             trazo(mut l.textos, p, p, 6.0 * l.trazo, 0.0, ROJO, alfa)
-            let alto_letra = 0.34 * px
+            let alto_letra = LETRA * medio * px
             let ancho = l.escribe(if n < 10 { "0" } else { "" }, x, p.y, alto_letra, ROJO, alfa)
             ancho = l.escribe("$n", ancho, p.y, alto_letra, ROJO, alfa)
             let _ = l.escribe(q.texto, ancho + 10.0 / w * alto_letra / 12.0, p.y, alto_letra, TINTA, alfa)

@@ -1,4 +1,4 @@
-/// AXO: una casa que se desarma y se arma en axonometría isométrica.
+/// AXO: proyectos de arquitectura que se desarman y se arman en axonometría isométrica.
 namespace axo
 
 @repr(C) @derive(Copy, Default)
@@ -15,15 +15,23 @@ extern service Plat {
     fn cerrar() = "axo_cerrar"
 }
 
-const USO: str = "Uso: axo                      ventana interactiva\n     axo --foto E LADO         un cuadro en RGB crudo; E va de 0 (armada) a 100 (explotada)\n     axo --video CUADROS LADO  el ciclo completo en RGB crudo\n     axo --pipe CUADROS        la animación para Bob\n     axo --pipe-fija E         la casa quieta para Bob"
+const USO: str = "Uso: axo [PROYECTO]                 ventana interactiva\n     axo [PROYECTO] --foto E LADO   un cuadro en RGB crudo; E va de 0 (armada) a 100 (explotada)\n     axo [PROYECTO] --video N LADO  el ciclo completo en N cuadros RGB crudos\n     axo [PROYECTO] --pipe N        la animación para Bob, en N cuadros\n     axo [PROYECTO] --pipe-fija E   el proyecto quieto para Bob\nLos proyectos están en proyectos.blood."
 
 pub fn main() -> u8 {
     provide { Plat, std.sys.Host } {
         let args = std.os.args()
-        let modo = if args.len() > 0 { args[0] } else { "" }
-        let a: u64 = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 100 } else { 100 }
-        let lado: u64 = std.num.clamp(if args.len() > 2 { std.num.parse_u64(args[2]) ?? 1080 } else { 1080 }, 128, 4096)
-        let c = casa()
+        // El nombre del proyecto es opcional y va primero.
+        let d: u64 = if args.len() > 0 && !args[0].starts_with("--") { 1 } else { 0 }
+        let modo = if args.len() > d { args[d] } else { "" }
+        let a: u64 = if args.len() > d + 1 { std.num.parse_u64(args[d + 1]) ?? 100 } else { 100 }
+        let lado: u64 = std.num.clamp(if args.len() > d + 2 { std.num.parse_u64(args[d + 2]) ?? 1080 } else { 1080 }, 128, 4096)
+        let hallado = proyecto(if d == 1 { args[0] } else { "" })
+        if hallado.is_none() {
+            std.sys.Stdio.eprintln("No conozco ese proyecto. Agrégalo en proyectos.blood.")
+            std.sys.Stdio.eprintln(USO)
+            return 2
+        }
+        let c = hallado ?? vacia()
         if modo == "--pipe" || modo == "--pipe-fija" {
             let s = guion_bob(c, if modo == "--pipe" { -1.0 } else { a.to_f32() / 100.0 }, a)
             return try {

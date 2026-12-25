@@ -41,7 +41,8 @@ jobs:
       - name: Video realista corto y modo interactivo
         shell: pwsh
         run: |
-          ./video.ps1 realista 4
+          powershell -ExecutionPolicy Bypass -File video.ps1 realista plantilla 4
+          powershell -ExecutionPolicy Bypass -File compilar.ps1  # como dice el README, con PowerShell 5
           $env:GALLIUM_DRIVER = 'llvmpipe'
           $p = Start-Process prueba\axo.exe -PassThru; Start-Sleep 8
           if ($p.HasExited) { throw "El modo interactivo se cerró solo: $($p.ExitCode)" }
@@ -70,8 +71,10 @@ jobs:
           rm -f install.sh; blood --version; clang --version | head -1
           blood build --release -o axo && blood test
           mkdir prueba
-          ./axo --foto 100 800 | ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s 800x800 -i - prueba/dibujo.png
+          ./axo plantilla --foto 100 800 | ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s 800x800 -i - prueba/dibujo.png
           ./axo --pipe-fija 100 > prueba/casa.pipe
           bob eval -q --size 720x720 --spp 16 --render prueba/realista.png prueba/casa.pipe
+          ./video.sh realista plantilla 4
+          ./video.sh dibujo plantilla 30
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: prueba }
