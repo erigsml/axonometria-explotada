@@ -1,0 +1,73 @@
+# Sigue los mismos pasos del README en Windows y en Linux.
+name: probar
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env: { BLOOD_CPU: x86-64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blood y Bob
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1 -OutFile $env:TEMP\blood.ps1
+          pwsh -File $env:TEMP\blood.ps1 -Version latest
+          Invoke-RestMethod https://raw.githubusercontent.com/bndrwe/bob/main/tools/install.ps1 | Invoke-Expression
+          "$env:LOCALAPPDATA\Programs\Blood\bin", "$env:USERPROFILE\.local\bin" | Add-Content $env:GITHUB_PATH
+      - name: Compilar y probar
+        shell: pwsh
+        run: |
+          clang --version; blood --version; bob version
+          ./compilar.ps1
+          blood test
+      - name: OpenGL por software y ffmpeg (la máquina no tiene tarjeta gráfica)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z -OutFile $env:TEMP\mesa.7z
+          7z x $env:TEMP\mesa.7z "-o$env:TEMP\mesa" -y | Out-Null
+          New-Item -ItemType Directory prueba | Out-Null
+          Copy-Item axo.exe, SDL2.dll prueba
+          Copy-Item $env:TEMP\mesa\x64\*.dll prueba
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+      - name: Dibujar
+        shell: cmd
+        run: |
+          set GALLIUM_DRIVER=llvmpipe
+          prueba\axo.exe --foto 100 800 | ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s 800x800 -i - prueba\dibujo.png || exit /b 1
+          axo.exe --pipe-fija 100 > prueba\casa.pipe || exit /b 1
+          bob eval -q --size 720x720 --spp 16 --render prueba\realista.png prueba\casa.pipe || exit /b 1
+      - name: Video realista corto y modo interactivo
+        shell: pwsh
+        run: |
+          ./video.ps1 realista 4
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          $p = Start-Process prueba\axo.exe -PassThru; Start-Sleep 8
+          if ($p.HasExited) { throw "El modo interactivo se cerró solo: $($p.ExitCode)" }
+          Stop-Process $p
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          & $vs /nologo /dependents axo.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: "axo.exe\nSDL2.dll\nprueba/*.png\nprueba/casa.pipe\nsalida/*.mp4" }
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: { BLOOD_CPU: generic }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq clang libsdl2-dev libgl1-mesa-dev libegl1 libgl1-mesa-dri ffmpeg
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+          curl -fsSL https://raw.githubusercontent.com/bndrwe/bob/main/tools/install.sh | sh
+          printf '%s\n' "$HOME/.blood/bin" "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: |
+          rm -f install.sh; blood --version; clang --version | head -1
+          blood build --release -o axo && blood test
+          mkdir prueba
+          ./axo --foto 100 800 | ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s 800x800 -i - prueba/dibujo.png
+          ./axo --pipe-fija 100 > prueba/casa.pipe
+          bob eval -q --size 720x720 --spp 16 --render prueba/realista.png prueba/casa.pipe
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: prueba }

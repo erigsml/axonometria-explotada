@@ -1,0 +1,3 @@
+GLSL(
+void main() {}
+)

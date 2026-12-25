@@ -1,0 +1,37 @@
+/// Escribe la misma casa como un script de Bob, para el render realista. La animación usa las mismas curvas que el dibujo en vivo.
+namespace axo
+
+/// `quieta` entre 0 y 1 fija la explosión; con un valor negativo va de armada a explotada (la vuelta es la misma al revés).
+fn guion_bob(c: Casa, quieta: f32, cuadros: u64) -> str {
+    // La misma isométrica exacta: el ojo a igual distancia en x, y, z.
+    let o = std.bytes.Bytes.with_capacity(120000)
+    o.push_str("# Generado por axo --pipe. No se edita a mano: se cambia casa.blood.\n")
+    if quieta >= 0.0 { o.push_str("e = ${quieta}\n") } else {
+        o.push_str("e = frame/${cuadros - 1}\n")
+    }
+    o.push_str("def suave(x) = clamp(x,0,1)*clamp(x,0,1)*(3-2*clamp(x,0,1))\ndef q(ini) = suave((e-ini)/${VIAJE})\nk = suave(e/0.5)\n")
+    let n: u64 = 0
+    for p in c.piezas {
+        n += 1
+        o.push_str("p$n = ")
+        if p.forma == CAJA { o.push_str("box(${p.m.x},${p.m.y},${p.m.z})") } else if p.forma == CILINDRO { o.push_str("cyl(${p.m.x},${p.m.z})") } else if p.forma == ESFERA { o.push_str("icosphere(${p.m.x},4)") } else {
+            o.push_str("extrude2d([(${-p.m.y * 0.5},0),(${p.m.y * 0.5},0),(0,${p.m.z})],${p.m.x}) | rot(90,0,90) | move(${-p.m.x * 0.5},0,0)")
+        }
+        for i in p.h0..p.h1 {
+            let h = c.huecos[i]
+            let g = p.m.eje(p.eje) + 0.2
+            let m = en_ejes(p.eje, g, h.u1 - h.u0, h.v1 - h.v0)
+            let a = en_ejes(p.eje, 0.0, (h.u0 + h.u1) * 0.5, (h.v0 + h.v1) * 0.5)
+            o.push_str(" | cut(box(${m.x},${m.y},${m.z}), at=(${a.x},${a.y},${a.z}))")
+        }
+        if p.giro != 0.0 { o.push_str(" | rot(${p.giro * 57.29578},0,0)") }
+        o.push_str(" | move(${p.c.x}+${p.va.x}*q(${p.ini}),${p.c.y}+${p.va.y}*q(${p.ini}),${p.c.z}+${p.va.z}*q(${p.ini})) | ")
+        o.push_str(MATERIALES[p.mat].bob)
+        o.push_str("\n")
+    }
+    o.push_str("world(top=(0.93,0.95,0.98), horizon=(0.97,0.96,0.94), bottom=(0.9,0.88,0.85), strength=0.75, sun=(-0.28,-0.52,0.81), sun_strength=2.6, sun_color=(1,0.95,0.87), sun_size=2)\n")
+    o.push_str("ground(color=(0.72,0.66,0.60), roughness=1)\n")
+    o.push_str("_z = lerp(2.0,9.6,k)\ncamera((40,-40,_z+40), (0,0,_z), fov=lerp(9.2,9.9,k), ortho=true)\n")
+    o.push_str("render(size=(1080,1080), spp=48, frames=${if quieta >= 0.0 { 1 } else { cuadros }}, fps=24, exposure=0)\n")
+    try { o.to_str()? } catch { std.Malformed { .. } => "" }
+}

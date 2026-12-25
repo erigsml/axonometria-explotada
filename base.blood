@@ -1,0 +1,53 @@
+/// Vectores y curvas de tiempo. El eje z apunta hacia arriba y las medidas van en metros.
+namespace axo
+
+@derive(Copy, Default)
+struct V3 { x: f32, y: f32, z: f32 }
+
+@inline
+fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+@inline
+fn V3.mas(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@inline
+fn V3.por(a: V3, k: f32) -> V3 { V3 { x: a.x * k, y: a.y * k, z: a.z * k } }
+@inline
+fn V3.mask(a: V3, b: V3, k: f32) -> V3 { V3 { x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k } }
+@inline
+fn V3.punto(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+fn V3.cruz(a: V3, b: V3) -> V3 { V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+fn V3.unidad(a: V3) -> V3 { a.por(1.0 / std.f32.sqrt(a.punto(a))) }
+@inline
+fn V3.eje(a: V3, e: u64) -> f32 { if e == 0 { a.x } else if e == 1 { a.y } else { a.z } }
+/// Vector con `a` en el eje `k`, `b` en el siguiente y `c` en el otro.
+fn en_ejes(k: u64, a: f32, b: f32, c: f32) -> V3 { if k == 0 { v3(a, b, c) } else if k == 1 { v3(c, a, b) } else { v3(b, c, a) } }
+
+@inline
+fn acota(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+@inline
+fn mayor(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+@inline
+fn mezcla(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn suave(x: f32) -> f32 {
+    let s = acota(x, 0.0, 1.0)
+    s * s * (3.0 - 2.0 * s)
+}
+
+/// Parte del recorrido total que dura el viaje de una pieza.
+const VIAJE: f32 = 0.42
+/// Cuánto ha viajado una pieza que sale en `ini` cuando la explosión va por `e` (0 armada, 1 explotada).
+fn avance(e: f32, ini: f32) -> f32 { suave((e - ini) / VIAJE) }
+
+/// El ciclo del video: armada, se dispersa, flota y se vuelve a armar.
+const CICLO: f32 = 14.0
+fn guion(t: f32) -> f32 {
+    let x = std.f32.rem_euclid(t, CICLO)
+    if x < 1.5 { 0.0 } else if x < 6.0 { (x - 1.5) / 4.5 } else if x < 8.5 { 1.0 } else if x < 13.0 { 1.0 - (x - 8.5) / 4.5 } else { 0.0 }
+}
+
+test "la casa empieza y termina armada" {
+    assert guion(0.0) == 0.0
+    assert guion(7.0) == 1.0
+    assert guion(13.5) == 0.0
+    assert avance(0.0, 0.0) == 0.0
+    assert avance(1.0, 1.0 - VIAJE) > 0.999
+}

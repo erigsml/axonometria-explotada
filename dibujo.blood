@@ -1,0 +1,367 @@
+/// Convierte las piezas en caras y líneas: tinta sobre papel cuando flotan, a color cuando se juntan.
+namespace axo
+
+const PAPEL: V3 = V3 { x: 0.972, y: 0.966, z: 0.948 }
+const TINTA: V3 = V3 { x: 0.11, y: 0.11, z: 0.13 }
+const ROJO: V3 = V3 { x: 0.80, y: 0.16, z: 0.14 }
+
+/// Vista ortográfica: `d` apunta hacia el ojo.
+@derive(Copy)
+struct Vista { r: V3, u: V3, d: V3, centro: V3, corre: f32, medio: f32, w: f32, h: f32 }
+
+/// La isométrica exacta: 45° de giro y arcsen(1/√3) de inclinación.
+const ISO_GIRO: f32 = -0.7853982
+const ISO_ALTO: f32 = 0.6154797
+
+fn vista(giro: f32, alto: f32, centro: V3, corre: f32, medio: f32, w: f32, h: f32) -> Vista {
+    let cg = std.f32.cos(giro)
+    let sg = std.f32.sin(giro)
+    let ca = std.f32.cos(alto)
+    let sa = std.f32.sin(alto)
+    Vista { r: v3(-sg, cg, 0.0), u: v3(-cg * sa, -sg * sa, ca), d: v3(cg * ca, sg * ca, sa), centro, corre, medio, w, h }
+}
+fn pon_matriz(mut o: Vec<f32>, r: V3, u: V3, d: V3, c: V3, corre: f32, mx: f32, my: f32, fondo: f32) {
+    for e in 0u64..3 {
+        o.push(r.eje(e) / mx)
+        o.push(u.eje(e) / my)
+        o.push(-d.eje(e) / fondo)
+        o.push(0.0)
+    }
+    o.push(-(r.punto(c) + corre) / mx)
+    o.push(-u.punto(c) / my)
+    o.push(d.punto(c) / fondo)
+    o.push(1.0)
+}
+/// De metros a la pantalla, entre -1 y 1.
+fn Vista.pantalla(v: Vista, p: V3) -> V3 {
+    let q = p.mask(v.centro, -1.0)
+    v3((v.r.punto(q) - v.corre) / (v.medio * v.w / v.h), v.u.punto(q) / v.medio, 0.0)
+}
+
+struct Lamina { matrices: Vec<f32>, caras: Vec<f32>, vidrios: Vec<f32>, lineas: Vec<f32>, textos: Vec<f32>, v: Vista, trazo: f32 }
+
+fn lamina() -> Lamina { Lamina { matrices: [], caras: [], vidrios: [], lineas: [], textos: [], v: vista(ISO_GIRO, ISO_ALTO, V3.default(), 0.0, 10.0, 1.0, 1.0), trazo: 1.0 } }
+
+/// Dónde está una pieza en este cuadro y de qué color va.
+@derive(Copy)
+struct Sitio { p: V3, co: f32, se: f32, color: V3, a: f32, tinta: f32 }
+@inline
+fn Sitio.gira(s: Sitio, v: V3) -> V3 { v3(v.x, v.y * s.co - v.z * s.se, v.y * s.se + v.z * s.co) }
+@inline
+fn Sitio.a(s: Sitio, v: V3) -> V3 { s.p.mas(s.gira(v)) }
+
+fn vertice(mut o: Vec<f32>, p: V3, n: V3, c: V3, a: f32) {
+    o.push(p.x)
+    o.push(p.y)
+    o.push(p.z)
+    o.push(n.x)
+    o.push(n.y)
+    o.push(n.z)
+    o.push(c.x)
+    o.push(c.y)
+    o.push(c.z)
+    o.push(a)
+}
+fn trazo(mut o: Vec<f32>, a: V3, b: V3, grueso: f32, tramo: f32, c: V3, alfa: f32) {
+    o.push(a.x)
+    o.push(a.y)
+    o.push(a.z)
+    o.push(grueso)
+    o.push(b.x)
+    o.push(b.y)
+    o.push(b.z)
+    o.push(tramo)
+    o.push(c.x)
+    o.push(c.y)
+    o.push(c.z)
+    o.push(alfa)
+}
+/// Cara de cuatro puntos en coordenadas de la pieza.
+fn Lamina.cara(mut l: Lamina, s: Sitio, a: V3, b: V3, c: V3, d: V3, n: V3) {
+    let m = s.gira(n)
+    let p = [s.a(a), s.a(b), s.a(c), s.a(d)]
+    for i in [0u64, 1, 2, 0, 2, 3] {
+        if s.a < 1.0 { vertice(mut l.vidrios, p[i], m, s.color, s.a) } else { vertice(mut l.caras, p[i], m, s.color, 1.0) }
+    }
+}
+/// Arista entre dos caras de normales `n` y `m`: gruesa en la silueta, fina si se ven las dos, nada si no se ve ninguna.
+fn Lamina.arista(mut l: Lamina, s: Sitio, a: V3, b: V3, n: V3, m: V3, curva: bool) {
+    let x = s.gira(n).punto(l.v.d) > 0.0001
+    let y = s.gira(m).punto(l.v.d) > 0.0001
+    if (!x && !y) || (curva && x == y) { return }
+    let g: f32 = if x != y { 1.9 } else { 1.0 }
+    trazo(mut l.lineas, s.a(a), s.a(b), g * l.trazo, 0.0, TINTA, s.tinta * (if s.a < 1.0 { 0.45 } else { 1.0 }))
+}
+
+fn ordena(mut v: Vec<f32>) {
+    for i in 1..v.len() {
+        let j = i
+        while j > 0 && v[j - 1] > v[j] {
+            let t = v[j]
+            v[j] = v[j - 1]
+            v[j - 1] = t
+            j -= 1
+        }
+    }
+}
+
+fn Lamina.caja(mut l: Lamina, s: Sitio, p: Pieza, huecos: Vec<Hueco>) {
+    let k = p.eje
+    let hk = p.m.eje(k) * 0.5
+    let hu = p.m.eje((k + 1) % 3) * 0.5
+    let hv = p.m.eje((k + 2) % 3) * 0.5
+    let us: Vec<f32> = [-hu, hu]
+    let vs: Vec<f32> = [-hv, hv]
+    for i in p.h0..p.h1 {
+        us.push(huecos[i].u0)
+        us.push(huecos[i].u1)
+        vs.push(huecos[i].v0)
+        vs.push(huecos[i].v1)
+    }
+    ordena(mut us)
+    ordena(mut vs)
+    for lado in [-1.0f32, 1.0] {
+        let w = hk * lado
+        for i in 1..us.len() {
+            for j in 1..vs.len() {
+                let mu = (us[i - 1] + us[i]) * 0.5
+                let mv = (vs[j - 1] + vs[j]) * 0.5
+                let libre = us[i] - us[i - 1] < 0.0001 || vs[j] - vs[j - 1] < 0.0001
+                for q in p.h0..p.h1 {
+                    let h = huecos[q]
+                    if mu > h.u0 && mu < h.u1 && mv > h.v0 && mv < h.v1 { libre = true }
+                }
+                if libre { continue }
+                l.cara(s, en_ejes(k, w, us[i - 1], vs[j - 1]), en_ejes(k, w, us[i], vs[j - 1]), en_ejes(k, w, us[i], vs[j]), en_ejes(k, w, us[i - 1], vs[j]), en_ejes(k, lado, 0.0, 0.0))
+            }
+        }
+    }
+    l.marco(s, k, hk, Hueco { u0: -hu, v0: -hv, u1: hu, v1: hv }, 1.0)
+    for i in p.h0..p.h1 { l.marco(s, k, hk, huecos[i], -1.0) }
+}
+/// Los cuatro cantos de un rectángulo: por fuera (`signo` 1) o por dentro de un hueco (-1).
+fn Lamina.marco(mut l: Lamina, s: Sitio, k: u64, hk: f32, h: Hueco, signo: f32) {
+    let u = [h.u0, h.u1, h.u1, h.u0]
+    let v = [h.v0, h.v0, h.v1, h.v1]
+    let nu = [0.0f32, 1.0, 0.0, -1.0]
+    let nv = [-1.0f32, 0.0, 1.0, 0.0]
+    for i in 0u64..4 {
+        let j = (i + 1) % 4
+        let n = en_ejes(k, 0.0, nu[i] * signo, nv[i] * signo)
+        let m = en_ejes(k, 0.0, nu[j] * signo, nv[j] * signo)
+        let a0 = en_ejes(k, -hk, u[i], v[i])
+        let a1 = en_ejes(k, hk, u[i], v[i])
+        let b0 = en_ejes(k, -hk, u[j], v[j])
+        let b1 = en_ejes(k, hk, u[j], v[j])
+        l.cara(s, a0, b0, b1, a1, n)
+        l.arista(s, a0, b0, n, en_ejes(k, -1.0, 0.0, 0.0), false)
+        l.arista(s, a1, b1, n, en_ejes(k, 1.0, 0.0, 0.0), false)
+        l.arista(s, b0, b1, n, m, false)
+    }
+}
+fn Lamina.hastial(mut l: Lamina, s: Sitio, m: V3) {
+    let g = m.x * 0.5
+    let y = [-m.y * 0.5, m.y * 0.5, 0.0f32]
+    let z = [0.0f32, 0.0, m.z]
+    let n = [v3(0.0, 0.0, -1.0), v3(0.0, m.z, m.y * 0.5).unidad(), v3(0.0, -m.z, m.y * 0.5).unidad()]
+    for lado in [-1.0f32, 1.0] {
+        let c = v3(g * lado, y[2], z[2])
+        l.cara(s, v3(g * lado, y[0], z[0]), v3(g * lado, y[1], z[1]), c, c, v3(lado, 0.0, 0.0))
+    }
+    for i in 0u64..3 {
+        let j = (i + 1) % 3
+        let a0 = v3(-g, y[i], z[i])
+        let a1 = v3(g, y[i], z[i])
+        let b0 = v3(-g, y[j], z[j])
+        let b1 = v3(g, y[j], z[j])
+        l.cara(s, a0, b0, b1, a1, n[i])
+        l.arista(s, a0, b0, n[i], v3(-1.0, 0.0, 0.0), false)
+        l.arista(s, a1, b1, n[i], v3(1.0, 0.0, 0.0), false)
+        l.arista(s, b0, b1, n[i], n[j], false)
+    }
+}
+const GAJOS: u64 = 28
+fn rayo(i: u64) -> V3 {
+    let a = i.to_f32() / GAJOS.to_f32() * std.f32.TAU
+    v3(std.f32.cos(a), std.f32.sin(a), 0.0)
+}
+fn Lamina.cilindro(mut l: Lamina, s: Sitio, r: f32, alto: f32) {
+    let z = v3(0.0, 0.0, alto * 0.5)
+    let eje = v3(0.0, 0.0, 1.0)
+    for i in 0..GAJOS {
+        let a = rayo(i).por(r)
+        let b = rayo(i + 1).por(r)
+        let n = a.mas(b).unidad()
+        let sig = b.mas(rayo(i + 2).por(r)).unidad()
+        l.cara(s, a.mask(z, -1.0), b.mask(z, -1.0), b.mas(z), a.mas(z), n)
+        l.cara(s, z, a.mas(z), b.mas(z), z, eje)
+        l.arista(s, a.mas(z), b.mas(z), n, eje, false)
+        l.arista(s, b.mask(z, -1.0), b.mas(z), n, sig, true)
+    }
+}
+fn bola(i: u64, j: u64) -> V3 {
+    let b = (j.to_f32() / 14.0 - 0.5) * std.f32.PI
+    let c = std.f32.cos(b)
+    let r = rayo(i)
+    v3(r.x * c, r.y * c, std.f32.sin(b))
+}
+fn Lamina.esfera(mut l: Lamina, s: Sitio, r: f32) {
+    for i in 0..GAJOS {
+        for j in 0u64..14 {
+            let a = bola(i, j)
+            let b = bola(i + 1, j)
+            let c = bola(i + 1, j + 1)
+            let d = bola(i, j + 1)
+            let n = a.mas(b).mas(c).mas(d).unidad()
+            // Cada vértice lleva su propia normal: la bola se ve lisa.
+            let p = [a, b, c, d]
+            for q in [0u64, 1, 2, 0, 2, 3] { vertice(mut l.caras, s.a(p[q].por(r)), s.gira(p[q]), s.color, 1.0) }
+            let e = b.mas(c).mas(bola(i + 2, j)).mas(bola(i + 2, j + 1)).unidad()
+            l.arista(s, b.por(r), c.por(r), n, e, true)
+            if j < 13 {
+                let f = c.mas(d).mas(bola(i, j + 2)).mas(bola(i + 1, j + 2)).unidad()
+                l.arista(s, c.por(r), d.por(r), n, f, true)
+            }
+        }
+    }
+}
+
+/// Dibuja todo para una explosión `e` entre 0 y 1. Con `giro` y `alto` se mira desde otro lado.
+fn Lamina.arma(mut l: Lamina, c: Casa, e: f32, giro: f32, alto: f32, siempre_color: bool, w: f32, h: f32) {
+    l.matrices.clear()
+    l.caras.clear()
+    l.vidrios.clear()
+    l.lineas.clear()
+    l.textos.clear()
+    // La cámara retrocede a medida que la casa crece.
+    let k = suave(e / 0.5)
+    let medio = mayor(mezcla(9.2, 15.6, k), mezcla(12.4, 15.6, k) * h / w)
+    l.v = vista(giro, alto, v3(0.0, 0.0, mezcla(2.0, 9.6, k)), 4.6 * k, medio, w, h)
+    l.trazo = mayor(h / 1080.0 * 14.0 / medio, 0.55)
+    let sol = v3(-0.28, -0.52, 0.81).unidad()
+    pon_matriz(mut l.matrices, l.v.r, l.v.u, l.v.d, l.v.centro, l.v.corre, medio * w / h, medio, 100.0)
+    let lr = v3(0.0, 0.0, 1.0).cruz(sol).unidad()
+    pon_matriz(mut l.matrices, lr, sol.cruz(lr), sol, v3(0.0, 0.0, 9.0), 0.0, 17.0, 17.0, 60.0)
+    for n in [sol, PAPEL] {
+        l.matrices.push(n.x)
+        l.matrices.push(n.y)
+        l.matrices.push(n.z)
+    }
+    // El papel también recibe sombra, más tenue mientras las piezas flotan.
+    let g: f32 = 90.0
+    let sombra = 1.0 - 0.65 * k
+    for q in [v3(-g, -g, -0.42), v3(g, -g, -0.42), v3(g, g, -0.42), v3(-g, -g, -0.42), v3(g, g, -0.42), v3(-g, g, -0.42)] { vertice(mut l.caras, q, V3.default(), PAPEL, sombra) }
+
+    for p in c.piezas {
+        let a = avance(e, p.ini)
+        let m = MATERIALES[p.mat]
+        let gris = v3(0.985, 0.98, 0.965)
+        let tono: f32 = if siempre_color { 1.0 } else { 1.0 - 0.94 * (if p.va.z == 0.0 { k } else { a }) }
+        let s = Sitio { p: p.c.mask(p.va, a), co: std.f32.cos(p.giro), se: std.f32.sin(p.giro), color: gris.por(1.0 - tono).mask(v3(m.r, m.g, m.b), tono), a: m.a, tinta: 0.92 }
+        if p.forma == CAJA { l.caja(s, p, c.huecos) } else if p.forma == CILINDRO { l.cilindro(s, p.m.x, p.m.z) } else if p.forma == ESFERA { l.esfera(s, p.m.x) } else { l.hastial(s, p.m) }
+    }
+    for q in c.guias {
+        let a = avance(e, q.ini)
+        if a < 0.01 { continue }
+        let lateral = q.va.x != 0.0 || q.va.y != 0.0
+        let base = if lateral { q.a.mask(v3(0.0, 0.0, q.va.z), a) } else { q.a }
+        trazo(mut l.lineas, base, q.a.mask(q.va, a), 1.5 * l.trazo, 11.0 * l.trazo, ROJO, 0.9 * suave(a * 3.0))
+    }
+    let px = h * 0.5 / medio
+    let alfa = suave((e - 0.72) / 0.2)
+    if alfa > 0.01 {
+        let columna = l.v.pantalla(l.v.centro.mask(l.v.r, 11.6)).x
+        let n: u64 = 1
+        for q in c.rotulos {
+            let p = l.v.pantalla(q.a.mask(q.va, avance(e, q.ini)))
+            let x = mayor(columna, p.x + 0.04)
+            trazo(mut l.textos, v3(p.x + 0.012, p.y, 0.0), v3(x - 0.012, p.y, 0.0), 1.0 * l.trazo, 0.0, TINTA, 0.55 * alfa)
+            trazo(mut l.textos, p, p, 6.0 * l.trazo, 0.0, ROJO, alfa)
+            let alto_letra = 0.34 * px
+            let ancho = l.escribe(if n < 10 { "0" } else { "" }, x, p.y, alto_letra, ROJO, alfa)
+            ancho = l.escribe("$n", ancho, p.y, alto_letra, ROJO, alfa)
+            let _ = l.escribe(q.texto, ancho + 10.0 / w * alto_letra / 12.0, p.y, alto_letra, TINTA, alfa)
+            n += 1
+        }
+    }
+}
+
+/// Letra de arquitecto, de un solo trazo, sobre una cuadrícula de 4 x 6. Cada par de dígitos es un punto.
+fn letra(b: u8) -> str {
+    match b {
+        65 => "002640 1232",
+        66 => "00063645443303 3342413000",
+        67 => "4536160501103041",
+        68 => "00062644422000",
+        69 => "46060040 0333",
+        70 => "460600 0333",
+        71 => "45361605011030414323",
+        72 => "0006 4046 0343",
+        73 => "2026",
+        74 => "3631201001",
+        75 => "0006 460340",
+        76 => "060040",
+        77 => "0006234640",
+        78 => "00064046",
+        79 => "100105163645413010",
+        80 => "00063645443303",
+        81 => "100105163645413010 2240",
+        82 => "00063645443303 2340",
+        83 => "453616050413334241301001",
+        84 => "0646 2620",
+        85 => "060110304146",
+        86 => "062046",
+        87 => "0610233046",
+        88 => "0046 0640",
+        89 => "062346 2320",
+        90 => "06460040",
+        48 => "100105163645413010",
+        49 => "152620",
+        50 => "05163645440040",
+        51 => "0516364544334241301001 3323",
+        52 => "30360242",
+        53 => "460603334241301001",
+        54 => "36160501103041423303",
+        55 => "064610",
+        56 => "13040516364544331302011030414233",
+        57 => "43130405163645413010",
+        _ => "",
+    }
+}
+/// Escribe centrado en `y` desde `x` y devuelve dónde termina.
+fn Lamina.escribe(mut l: Lamina, t: str, x: f32, y: f32, alto: f32, c: V3, alfa: f32) -> f32 {
+    let ex = alto / 6.0 * 2.0 / l.v.w
+    let ey = alto / 6.0 * 2.0 / l.v.h
+    let q = x
+    let i: u64 = 0
+    while i < t.len() {
+        let b = t.byte(i)
+        let tilde = b == 195 && i + 1 < t.len()
+        if tilde {
+            // En UTF-8, las vocales con tilde son 195 y otro byte.
+            i += 1
+            let d = t.byte(i)
+            b = if d == 129 { 65 } else if d == 137 { 69 } else if d == 141 { 73 } else if d == 147 { 79 } else if d == 154 { 85 } else { 78 }
+            trazo(mut l.textos, v3(q + 1.8 * ex, y + 4.0 * ey, 0.0), v3(q + 2.8 * ex, y + 5.0 * ey, 0.0), 1.3 * l.trazo, 0.0, c, alfa)
+        }
+        i += 1
+        let g = letra(b)
+        let previo = V3.default()
+        let hay = false
+        let j: u64 = 0
+        while j + 1 < g.len() {
+            if g.byte(j) == 32 {
+                hay = false
+                j += 1
+                continue
+            }
+            let p = v3(q + (g.byte(j) - 48).to_f32() * ex, y + ((g.byte(j + 1) - 48).to_f32() - 3.0) * ey, 0.0)
+            if hay { trazo(mut l.textos, previo, p, 1.3 * l.trazo, 0.0, c, alfa) }
+            previo = p
+            hay = true
+            j += 2
+        }
+        q = q + 5.6 * ex
+    }
+    q
+}

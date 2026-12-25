@@ -1,0 +1,100 @@
+/// AXO: una casa que se desarma y se arma en axonometría isométrica.
+namespace axo
+
+@repr(C) @derive(Copy, Default)
+pub struct Entrada { pulsadas: u32, arrastra: u32, salir: u32, dx: f32, dy: f32, rueda: f32, dt: f32, w: i32, h: i32 }
+
+/// La capa de C (`plataforma/plataforma.c`): ventana, entrada y OpenGL.
+extern service Plat {
+    fn abrir(w: i32, h: i32, oculto: i32) -> i32 = "axo_abrir"
+    fn eventos(mut e: Entrada) = "axo_eventos"
+    fn dibujar(matrices: [f32], caras: [f32], vidrios: [f32], lineas: [f32], textos: [f32]) = "axo_dibujar"
+    fn mostrar() = "axo_mostrar"
+    fn cuadro() -> i32 = "axo_cuadro"
+    fn us() -> u64 = "axo_us"
+    fn cerrar() = "axo_cerrar"
+}
+
+const USO: str = "Uso: axo                      ventana interactiva\n     axo --foto E LADO         un cuadro en RGB crudo; E va de 0 (armada) a 100 (explotada)\n     axo --video CUADROS LADO  el ciclo completo en RGB crudo\n     axo --pipe CUADROS        la animación para Bob\n     axo --pipe-fija E         la casa quieta para Bob"
+
+pub fn main() -> u8 {
+    provide { Plat, std.sys.Host } {
+        let args = std.os.args()
+        let modo = if args.len() > 0 { args[0] } else { "" }
+        let a: u64 = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 100 } else { 100 }
+        let lado: u64 = std.num.clamp(if args.len() > 2 { std.num.parse_u64(args[2]) ?? 1080 } else { 1080 }, 128, 4096)
+        let c = casa()
+        if modo == "--pipe" || modo == "--pipe-fija" {
+            let s = guion_bob(c, if modo == "--pipe" { -1.0 } else { a.to_f32() / 100.0 }, a)
+            return try {
+                std.sys.Stdio.write_out(s)?
+                0
+            } catch { std.sys.IoError { .. } => 1 }
+        }
+        let foto = modo == "--foto"
+        let video = modo == "--video"
+        if modo != "" && !foto && !video {
+            std.sys.Stdio.eprintln(USO)
+            return 2
+        }
+        let oculto = foto || video
+        if Plat.abrir(if oculto { lado.to_i32() } else { 1280 }, if oculto { lado.to_i32() } else { 900 }, if oculto { 1 } else { 0 }) != 0 {
+            std.sys.Stdio.eprintln("No se pudo abrir la ventana con OpenGL 3.3.")
+            return 1
+        }
+        let l = lamina()
+        if oculto {
+            let n: u64 = if foto { 1 } else { a }
+            let lf = lado.to_f32()
+            let t0 = Plat.us()
+            let nuestro: u64 = 0
+            for i in 0..n {
+                let t1 = Plat.us()
+                let e = if foto { a.to_f32() / 100.0 } else { guion(i.to_f32() / n.to_f32() * CICLO) }
+                l.arma(c, e, ISO_GIRO, ISO_ALTO, false, lf, lf)
+                nuestro += Plat.us() - t1
+                Plat.dibujar(l.matrices, l.caras, l.vidrios, l.lineas, l.textos)
+                if Plat.cuadro() != 0 { return 1 }
+            }
+            std.sys.Stdio.eprintln("${c.piezas.len()} piezas, ${l.lineas.len() / 12} líneas, ${nuestro / n} us de cálculo y ${(Plat.us() - t0) / n} us en total por cuadro")
+            Plat.cerrar()
+            return 0
+        }
+        let en = Entrada.default()
+        let t: f32 = 0.0
+        let e: f32 = 0.0
+        let corre = true
+        let color = false
+        let giro = ISO_GIRO
+        let alto = ISO_ALTO
+        while en.salir == 0 {
+            Plat.eventos(mut en)
+            let dt = acota(en.dt, 0.0, 0.05)
+            if en.pulsadas & 1 != 0 {
+                corre = !corre
+                // Al reanudar, sigue desde donde quedó la rueda.
+                if corre { t = 1.5 + e * 4.5 }
+            }
+            if en.pulsadas & 2 != 0 {
+                giro = ISO_GIRO
+                alto = ISO_ALTO
+            }
+            if en.pulsadas & 4 != 0 { color = !color }
+            if en.rueda != 0.0 {
+                corre = false
+                e = acota(e + en.rueda * 0.03, 0.0, 1.0)
+            }
+            giro = giro - en.dx * 0.006
+            alto = acota(alto + en.dy * 0.006, 0.05, 1.5)
+            if corre {
+                t += dt
+                e = guion(t)
+            }
+            l.arma(c, e, giro, alto, color, en.w.to_f32(), en.h.to_f32())
+            Plat.dibujar(l.matrices, l.caras, l.vidrios, l.lineas, l.textos)
+            Plat.mostrar()
+        }
+        Plat.cerrar()
+        0
+    }
+}
