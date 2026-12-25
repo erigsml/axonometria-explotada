@@ -193,3 +193,5 @@ Pégale el error a Claude. Lo más común:
 | Blood no compila en Windows | Allí es experimental. Usa `wsl --install` y sigue los pasos de Linux dentro de Ubuntu |
 
 Cada cambio se compila y se prueba en Windows y en Linux: [resultados](../../actions).
+
+<sub>[MIT](LICENSE) © 2026 Soerig. Hecho con [Blood](https://github.com/anomalyco/blood) y [Bob](https://github.com/Bndrwe/bob).</sub>
